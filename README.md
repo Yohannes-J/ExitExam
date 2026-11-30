@@ -41,7 +41,7 @@ npm run dev
 
 | Role    | Email                  | Password   |
 |---------|------------------------|------------|
-| Admin   | admin@exitexam.com     | admin123   |
+| Admin   |###########     | #######   |
 | Student | Register at /register  | your choice|
 
 ## Admin: Seed Sample Exam
