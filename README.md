@@ -44,9 +44,6 @@ npm run dev
 | Admin   |###########     | #######   |
 | Student | Register at /register  | your choice|
 
-## Admin: Seed Sample Exam
-
-After logging in as admin, click **"🌱 Seed Sample Exam"** on the dashboard to add a 10-question sample exam.
 
 ## API Endpoints
 
