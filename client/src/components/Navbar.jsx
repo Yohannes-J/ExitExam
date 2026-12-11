@@ -62,10 +62,10 @@ export default function Navbar() {
     : studentLinks;
 
   return (
-    <nav className="bg-indigo-700 text-white shadow-lg relative z-50">
+    <nav className="text-white shadow-lg relative z-50" style={{ backgroundColor: '#22453A' }}>
       <div className="max-w-7xl mx-auto px-4 xl:px-8">
         <div className="flex items-center justify-between h-14">
-          {}
+          {/* Logo */}
           <Link to="/" className="flex items-center gap-2 font-bold text-lg tracking-tight shrink-0">
             <span className="text-2xl">🎓</span>
             <span>ExitExam</span>
@@ -73,21 +73,21 @@ export default function Navbar() {
 
           {user && (
             <>
-              
+              {/* Desktop links */}
               <div className="hidden md:flex items-center gap-5">
                 {navLinks.map(({ to, label }) => (
-                  <Link key={to} to={to} className="hover:text-indigo-200 text-sm font-medium transition">
+                  <Link key={to} to={to} className="hover:text-green-200 text-sm font-medium transition">
                     {label}
                   </Link>
                 ))}
 
-             
+                {/* Teacher students dropdown */}
                 {isTeacher && (
                   hasMultipleDepts ? (
                     <div className="relative" ref={dropdownRef}>
                       <button
                         onClick={() => setStudentsOpen(p => !p)}
-                        className="flex items-center gap-1 hover:text-indigo-200 text-sm font-medium transition"
+                        className="flex items-center gap-1 hover:text-green-200 text-sm font-medium transition"
                       >
                         My Students
                         <svg className={`w-3.5 h-3.5 transition-transform ${studentsOpen ? 'rotate-180' : ''}`}
@@ -99,7 +99,7 @@ export default function Navbar() {
                         <div className="absolute top-full left-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-gray-100 py-1 z-50">
                           <Link to="/admin/my-students"
                             onClick={() => setStudentsOpen(false)}
-                            className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 transition font-medium">
+                            className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-green-50 hover:text-green-800 transition font-medium">
                             <span>👥</span> All Departments
                           </Link>
                           <div className="border-t border-gray-100 my-1" />
@@ -108,9 +108,9 @@ export default function Navbar() {
                               key={dept}
                               to={`/admin/my-students?dept=${encodeURIComponent(dept)}`}
                               onClick={() => setStudentsOpen(false)}
-                              className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition"
+                              className="flex items-center gap-2 px-4 py-2.5 text-sm text-gray-600 hover:bg-green-50 hover:text-green-800 transition"
                             >
-                              <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>
+                              <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: '#22453A' }}></span>
                               {dept}
                             </Link>
                           ))}
@@ -118,14 +118,14 @@ export default function Navbar() {
                       )}
                     </div>
                   ) : (
-                    <Link to="/admin/my-students" className="hover:text-indigo-200 text-sm font-medium transition">
+                    <Link to="/admin/my-students" className="hover:text-green-200 text-sm font-medium transition">
                       My Students
                     </Link>
                   )
                 )}
 
-                <div className="flex items-center gap-2 border-l border-indigo-500 pl-4">
-                  <div className="w-8 h-8 rounded-full bg-indigo-500 flex items-center justify-center font-bold text-sm shrink-0">
+                <div className="flex items-center gap-2 border-l pl-4" style={{ borderColor: 'rgba(255,255,255,0.25)' }}>
+                  <div className="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm shrink-0" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
                     {user.name?.charAt(0).toUpperCase()}
                   </div>
                   <span className="text-sm hidden lg:block max-w-[120px] truncate">{user.name}</span>
@@ -136,9 +136,9 @@ export default function Navbar() {
                 </div>
               </div>
 
-              {}
+              {/* Mobile hamburger */}
               <button onClick={() => setMenuOpen(!menuOpen)}
-                className="md:hidden p-2 rounded-lg hover:bg-indigo-600 transition" aria-label="Toggle menu">
+                className="md:hidden p-2 rounded-lg transition hover:bg-white/10" aria-label="Toggle menu">
                 {menuOpen ? (
                   <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -153,48 +153,48 @@ export default function Navbar() {
           )}
         </div>
 
-        {}
+        {/* Mobile menu */}
         {user && menuOpen && (
-          <div className="md:hidden border-t border-indigo-600 py-3 space-y-1">
+          <div className="md:hidden border-t py-3 space-y-1" style={{ borderColor: 'rgba(255,255,255,0.15)' }}>
             <div className="flex items-center gap-3 px-2 py-2 mb-2">
-              <div className="w-9 h-9 rounded-full bg-indigo-500 flex items-center justify-center font-bold">
+              <div className="w-9 h-9 rounded-full flex items-center justify-center font-bold" style={{ backgroundColor: 'rgba(255,255,255,0.15)' }}>
                 {user.name?.charAt(0).toUpperCase()}
               </div>
               <div>
                 <p className="font-semibold text-sm">{user.name}</p>
-                <p className="text-indigo-300 text-xs">{user.role}</p>
+                <p className="text-green-200 text-xs">{user.role}</p>
               </div>
             </div>
 
             {navLinks.map(({ to, label }) => (
               <Link key={to} to={to} onClick={() => setMenuOpen(false)}
-                className="block px-3 py-2.5 rounded-lg hover:bg-indigo-600 text-sm font-medium transition">
+                className="block px-3 py-2.5 rounded-lg hover:bg-white/10 text-sm font-medium transition">
                 {label}
               </Link>
             ))}
 
-            {}
+            {/* Teacher students mobile */}
             {isTeacher && (
               hasMultipleDepts ? (
                 <div>
-                  <p className="px-3 py-1.5 text-xs text-indigo-300 font-semibold uppercase tracking-wide">My Students</p>
+                  <p className="px-3 py-1.5 text-xs text-green-200 font-semibold uppercase tracking-wide">My Students</p>
                   <Link to="/admin/my-students" onClick={() => setMenuOpen(false)}
-                    className="block px-5 py-2 rounded-lg hover:bg-indigo-600 text-sm transition text-indigo-200">
+                    className="block px-5 py-2 rounded-lg hover:bg-white/10 text-sm transition text-green-100">
                     👥 All Departments
                   </Link>
                   {myDepts.map(dept => (
                     <Link key={dept}
                       to={`/admin/my-students?dept=${encodeURIComponent(dept)}`}
                       onClick={() => setMenuOpen(false)}
-                      className="flex items-center gap-2 px-5 py-2 rounded-lg hover:bg-indigo-600 text-sm transition">
-                      <span className="w-2 h-2 rounded-full bg-indigo-400 shrink-0"></span>
+                      className="flex items-center gap-2 px-5 py-2 rounded-lg hover:bg-white/10 text-sm transition">
+                      <span className="w-2 h-2 rounded-full bg-green-300 shrink-0"></span>
                       {dept}
                     </Link>
                   ))}
                 </div>
               ) : (
                 <Link to="/admin/my-students" onClick={() => setMenuOpen(false)}
-                  className="block px-3 py-2.5 rounded-lg hover:bg-indigo-600 text-sm font-medium transition">
+                  className="block px-3 py-2.5 rounded-lg hover:bg-white/10 text-sm font-medium transition">
                   My Students
                 </Link>
               )

@@ -50,6 +50,7 @@ export default function ExamPage() {
     try { return parseInt(localStorage.getItem(`violations_${id}`) || '0', 10); } catch { return 0; }
   });
   const [showViolationWarning, setShowViolationWarning] = useState(false);
+  const [flagged, setFlagged] = useState({});
   const MAX_VIOLATIONS = 5;
 
   const startTimeRef = useRef(null);
@@ -79,6 +80,7 @@ export default function ExamPage() {
           if (remaining > 0) {
             setAnswers(saved.answers || {});
             setCurrentQ(saved.currentQ || 0);
+            setFlagged(saved.flagged || {});
             setSavedTimeLeft(remaining);
             timeLeftRef.current = remaining;
             setResuming(true);
@@ -110,13 +112,14 @@ export default function ExamPage() {
       timeLeft,
       lastSaved: Date.now(),
       pausedAt: null,
+      flagged,
     });
-  }, [id, started]);
+  }, [id, started, flagged]);
 
-  
+  // Persist when answers or current question changes
   useEffect(() => {
     if (started) persistSession(answers, currentQ, timeLeftRef.current);
-  }, [answers, currentQ]);
+  }, [answers, currentQ, flagged]);
 
   
   useEffect(() => {
@@ -167,6 +170,15 @@ export default function ExamPage() {
       const next = { ...prev };
       delete next[qIndex];
       persistSession(next, currentQ, timeLeftRef.current);
+      return next;
+    });
+  };
+
+  const handleToggleFlag = (qIndex) => {
+    setFlagged((prev) => {
+      const next = { ...prev };
+      if (next[qIndex]) delete next[qIndex];
+      else next[qIndex] = true;
       return next;
     });
   };
@@ -243,7 +255,7 @@ export default function ExamPage() {
 
   const answeredCount = Object.values(answers).filter(v => v !== undefined && v !== '').length;
   const totalQ = exam?.questions?.length || 0;
-  
+  const flaggedCount = Object.keys(flagged).length;
   const realQIndex = questionOrder[currentQ] ?? currentQ;
 
   if (loading) return (
@@ -335,6 +347,11 @@ export default function ExamPage() {
             <h1 className="font-bold text-gray-800 truncate text-sm sm:text-base">{exam.title}</h1>
             <div className="flex items-center gap-2">
               <p className="text-xs text-gray-500">{answeredCount}/{totalQ} answered</p>
+              {flaggedCount > 0 && (
+                <span className="text-xs bg-amber-100 text-amber-700 font-semibold px-2 py-0.5 rounded-full">
+                  🚩 {flaggedCount} flagged
+                </span>
+              )}
               {violations > 0 && (
                 <span className="text-xs bg-red-100 text-red-600 font-semibold px-2 py-0.5 rounded-full">
                   ⚠️ {violations} violation{violations !== 1 ? 's' : ''}
@@ -350,7 +367,7 @@ export default function ExamPage() {
           />
           <button onClick={() => setShowSidebar(!showSidebar)}
             className="lg:hidden bg-gray-100 hover:bg-gray-200 text-gray-700 px-2.5 py-1.5 rounded-lg text-xs font-medium transition">
-            📋 {answeredCount}/{totalQ}
+            📋 {answeredCount}/{totalQ}{flaggedCount > 0 ? ` · 🚩${flaggedCount}` : ''}
           </button>
           <button onClick={() => handleSubmit(false)} disabled={submitting}
             className="bg-green-600 hover:bg-green-700 disabled:bg-green-400 text-white font-semibold px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg transition text-xs sm:text-sm whitespace-nowrap">
@@ -374,12 +391,24 @@ export default function ExamPage() {
                 </span>
                 <span className="text-xs text-gray-400">{question.points} pt{question.points !== 1 ? 's' : ''}</span>
               </div>
-              {answers[realQIndex] !== undefined && (
-                <button onClick={() => handleClear(realQIndex)}
-                  className="flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition px-2 py-1 rounded-lg hover:bg-red-50">
-                  <span>✕</span> Clear answer
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => handleToggleFlag(realQIndex)}
+                  className={`flex items-center gap-1 text-xs px-2 py-1 rounded-lg transition ${
+                    flagged[realQIndex]
+                      ? 'bg-amber-100 text-amber-700 hover:bg-amber-200'
+                      : 'text-gray-400 hover:text-amber-600 hover:bg-amber-50'
+                  }`}
+                >
+                  🚩 {flagged[realQIndex] ? 'Flagged' : 'Flag'}
                 </button>
-              )}
+                {answers[realQIndex] !== undefined && (
+                  <button onClick={() => handleClear(realQIndex)}
+                    className="flex items-center gap-1 text-xs text-gray-400 hover:text-red-500 transition px-2 py-1 rounded-lg hover:bg-red-50">
+                    <span>✕</span> Clear
+                  </button>
+                )}
+              </div>
             </div>
             <p className="text-gray-800 text-base sm:text-lg font-medium leading-relaxed mb-5 sm:mb-6">
               {question.text}
@@ -499,14 +528,18 @@ export default function ExamPage() {
             <div className="grid grid-cols-5 gap-1.5">
               {exam.questions.map((_, i) => {
                 const realIdx = questionOrder[i] ?? i;
+                const isFlagged = flagged[realIdx];
                 return (
                   <button key={i} onClick={() => { setCurrentQ(i); setShowSidebar(false); persistSession(answers, i, timeLeftRef.current); }}
-                    className={`w-8 h-8 rounded-lg text-xs font-bold transition ${
+                    className={`w-8 h-8 rounded-lg text-xs font-bold transition relative ${
                       i === currentQ ? 'bg-indigo-600 text-white ring-2 ring-indigo-300'
                       : answers[realIdx] !== undefined ? 'bg-green-500 text-white'
                       : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                     }`}>
                     {i + 1}
+                    {isFlagged && (
+                      <span className="absolute -top-1 -right-1 text-[8px] leading-none">🚩</span>
+                    )}
                   </button>
                 );
               })}
@@ -515,6 +548,7 @@ export default function ExamPage() {
               <div className="flex items-center gap-2"><span className="w-3 h-3 rounded bg-green-500 inline-block"></span> Answered</div>
               <div className="flex items-center gap-2"><span className="w-3 h-3 rounded bg-gray-200 inline-block"></span> Unanswered</div>
               <div className="flex items-center gap-2"><span className="w-3 h-3 rounded bg-indigo-600 inline-block"></span> Current</div>
+              <div className="flex items-center gap-2"><span className="text-[10px]">🚩</span> Flagged</div>
             </div>
           </div>
         </div>
@@ -529,6 +563,9 @@ export default function ExamPage() {
             <p className="text-gray-500 text-sm mb-2">
               You answered <strong>{answeredCount}</strong> of <strong>{totalQ}</strong> questions.
             </p>
+            {flaggedCount > 0 && (
+              <p className="text-amber-600 text-sm mb-1">🚩 {flaggedCount} question{flaggedCount !== 1 ? 's' : ''} still flagged for review.</p>
+            )}
             {answeredCount < totalQ && (
               <p className="text-yellow-600 text-sm mb-4">⚠️ {totalQ - answeredCount} unanswered.</p>
             )}
