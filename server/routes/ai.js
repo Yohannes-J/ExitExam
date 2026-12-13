@@ -5,7 +5,7 @@ import { protect } from '../middleware/auth.js';
 const router = express.Router();
 
 const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent';
 
 /**
  * POST /api/ai/explain/:resultId
