@@ -4,71 +4,48 @@ import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
 
-// Use the lightest stable model with the highest free-tier quota
 const GEMINI_URL =
   'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
 
-// Wait ms milliseconds
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Call Gemini with up to 3 retries on 429/503
 async function callGemini(apiKey, prompt, attempt = 0) {
   const res = await fetch(`${GEMINI_URL}?key=${apiKey}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 8192 },
+      generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
     }),
   });
-
   if ((res.status === 429 || res.status === 503) && attempt < 3) {
-    // exponential backoff: 2s, 4s, 8s
     await sleep(2000 * Math.pow(2, attempt));
     return callGemini(apiKey, prompt, attempt + 1);
   }
-
   return res;
 }
 
-// Build the prompt for a batch of questions
-function buildPrompt(questionBlocks) {
-  return `You are an educational assistant. Return a JSON array with exactly ${questionBlocks.length} object(s).
-Each object has ONLY these 5 fields (be very brief — max 20 words per field):
-"concept", "correctExplanation", "wrongExplanation", "studyTip", "searchQuery"
-
-Rules:
-- "wrongExplanation": write "Correct!" if the student got it right
-- "searchQuery": 3-4 words only
-- NO optionExplanations, NO extra fields
-- Raw JSON only, no markdown, no code fences, no trailing text after the closing ]
-
-${questionBlocks.join('\n\n')}`;
-}
-
-// Extract and parse JSON array from raw Gemini text
-function parseJsonArray(raw) {
-  // Find the first [ and last ] and extract everything between them
-  const start = raw.indexOf('[');
-  const end = raw.lastIndexOf(']');
-  if (start === -1 || end === -1 || end <= start) {
-    throw new Error('No JSON array found in response');
-  }
-  const cleaned = raw.slice(start, end + 1).trim();
-  return JSON.parse(cleaned);
+function parseJsonObject(raw) {
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start === -1 || end === -1 || end <= start) throw new Error('No JSON object found');
+  return JSON.parse(raw.slice(start, end + 1));
 }
 
 /**
- * POST /api/ai/explain/:resultId
+ * POST /api/ai/explain/:resultId/:questionIndex
+ * Explains a single question by its index in the exam.
  */
-router.post('/explain/:resultId', protect, async (req, res) => {
+router.post('/explain/:resultId/:questionIndex', protect, async (req, res) => {
   try {
     const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-
     if (!GEMINI_API_KEY) {
-      return res.status(503).json({
-        message: 'AI explanations are not configured. Add GEMINI_API_KEY to the server environment.',
-      });
+      return res.status(503).json({ message: 'AI not configured. Add GEMINI_API_KEY on the server.' });
+    }
+
+    const qIndex = parseInt(req.params.questionIndex, 10);
+    if (isNaN(qIndex) || qIndex < 0) {
+      return res.status(400).json({ message: 'Invalid question index.' });
     }
 
     const result = await Result.findById(req.params.resultId).populate('exam');
@@ -82,108 +59,77 @@ router.post('/explain/:resultId', protect, async (req, res) => {
       return res.status(403).json({ message: 'Access denied' });
     }
 
-    const exam = result.exam;
-    const questions = exam.questions;
+    const q = result.exam.questions[qIndex];
+    const ans = result.answers[qIndex];
+    if (!q) return res.status(404).json({ message: 'Question not found' });
 
-    // Build one block per question
-    const questionBlocks = questions.map((q, i) => {
-      const ans = result.answers[i];
+    const correctText =
+      q.type === 'truefalse'
+        ? q.correctIndex === 0 ? 'True' : 'False'
+        : q.options?.[q.correctIndex] ?? q.correctText ?? '';
 
-      const correctOptionText =
-        q.type === 'truefalse'
-          ? q.correctIndex === 0 ? 'True' : 'False'
-          : q.options?.[q.correctIndex] ?? q.correctText ?? '';
+    const studentAnswer =
+      q.type === 'short' || q.type === 'essay'
+        ? ans?.textAnswer || '(not answered)'
+        : q.type === 'truefalse'
+        ? ans?.selectedIndex === 0 ? 'True' : ans?.selectedIndex === 1 ? 'False' : '(not answered)'
+        : q.options?.[ans?.selectedIndex] ?? '(not answered)';
 
-      const studentAnswer =
-        q.type === 'short' || q.type === 'essay'
-          ? ans?.textAnswer || '(not answered)'
-          : q.type === 'truefalse'
-          ? ans?.selectedIndex === 0 ? 'True' : ans?.selectedIndex === 1 ? 'False' : '(not answered)'
-          : q.options?.[ans?.selectedIndex] ?? '(not answered)';
+    const optionsList =
+      q.type === 'mcq'
+        ? q.options.map((o, j) => `${String.fromCharCode(65 + j)}. ${o}`).join('\n')
+        : q.type === 'truefalse' ? 'A. True\nB. False' : null;
 
-      const optionsList =
-        q.type === 'mcq'
-          ? q.options.map((o, j) => `  ${String.fromCharCode(65 + j)}. ${o}`).join('\n')
-          : q.type === 'truefalse'
-          ? '  A. True\n  B. False'
-          : null;
+    const prompt = `You are an educational assistant. Explain this exam question to a student.
+Return ONLY a single JSON object with exactly these 5 fields:
+{
+  "concept": "the core concept being tested (max 12 words)",
+  "correctExplanation": "why the correct answer is correct (2 sentences max)",
+  "wrongExplanation": "why the student's answer was wrong (1 sentence), or write Correct if they got it right",
+  "studyTip": "one actionable tip to study this topic (1 sentence)",
+  "searchQuery": "3-4 word Wikipedia search query for this concept"
+}
+No markdown. No code fences. Raw JSON object only.
 
-      return [
-        `--- Question ${i + 1} ---`,
-        `Type: ${q.type || 'mcq'}`,
-        `Question: ${q.text}`,
-        q.code ? `Code:\n${q.code}` : null,
-        optionsList ? `Options:\n${optionsList}` : null,
-        `Correct answer: ${correctOptionText}`,
-        `Student answered: ${studentAnswer}`,
-        `Student was correct: ${ans?.isCorrect ? 'Yes' : 'No'}`,
-      ]
-        .filter(Boolean)
-        .join('\n');
-    });
+Question: ${q.text}
+${q.code ? `Code:\n${q.code}` : ''}
+${optionsList ? `Options:\n${optionsList}` : ''}
+Correct answer: ${correctText}
+Student answered: ${studentAnswer}
+Student was correct: ${ans?.isCorrect ? 'Yes' : 'No'}`;
 
-    // Split into batches of 2 questions to avoid MAX_TOKENS cutoff
-    const BATCH_SIZE = 2;
-    const batches = [];
-    for (let i = 0; i < questionBlocks.length; i += BATCH_SIZE) {
-      batches.push(questionBlocks.slice(i, i + BATCH_SIZE));
+    const geminiRes = await callGemini(GEMINI_API_KEY, prompt);
+
+    if (!geminiRes.ok) {
+      const errText = await geminiRes.text();
+      console.error('Gemini error:', geminiRes.status, errText.slice(0, 300));
+      return res.status(502).json({ message: `AI service error (${geminiRes.status}). Try again.` });
     }
 
-    const allExplanations = [];
+    const geminiData = await geminiRes.json();
+    const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
 
-    for (let b = 0; b < batches.length; b++) {
-      const batch = batches[b];
-      const prompt = buildPrompt(batch);
-
-      const geminiRes = await callGemini(GEMINI_API_KEY, prompt);
-
-      if (!geminiRes.ok) {
-        const errText = await geminiRes.text();
-        console.error(`Gemini error on batch ${b + 1}:`, geminiRes.status, errText.slice(0, 500));
-        return res.status(502).json({
-          message: `AI service error (${geminiRes.status}). Please try again in a moment.`,
-        });
-      }
-
-      const geminiData = await geminiRes.json();
-      const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-
-      if (!rawText) {
-        console.error(`Gemini empty response on batch ${b + 1}`);
-        return res.status(502).json({ message: 'AI returned an empty response. Please try again.' });
-      }
-
-      let batchExplanations;
-      try {
-        batchExplanations = parseJsonArray(rawText);
-      } catch (parseErr) {
-        console.error(`JSON parse failed on batch ${b + 1}.`);
-        console.error('Parse error:', parseErr.message);
-        console.error('Raw text length:', rawText.length);
-        console.error('First 200 chars:', rawText.slice(0, 200));
-        console.error('Last 200 chars:', rawText.slice(-200));
-        return res.status(502).json({
-          message: 'AI returned an unexpected format. Please try again.',
-        });
-      }
-
-      allExplanations.push(...batchExplanations);
-
-      // Small delay between batches to avoid rate limits
-      if (b < batches.length - 1) await sleep(1000);
+    if (!rawText) {
+      console.error('Gemini empty response. Full:', JSON.stringify(geminiData).slice(0, 300));
+      return res.status(502).json({ message: 'AI returned empty response. Try again.' });
     }
 
-    const enriched = allExplanations.map((exp) => ({
-      ...exp,
-      wikiLink: exp.searchQuery
-        ? `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(exp.searchQuery)}`
-        : null,
-    }));
+    let explanation;
+    try {
+      explanation = parseJsonObject(rawText);
+    } catch {
+      console.error('Parse failed. Raw:', rawText.slice(0, 300));
+      return res.status(502).json({ message: 'AI returned unexpected format. Try again.' });
+    }
 
-    res.json({ explanations: enriched });
+    explanation.wikiLink = explanation.searchQuery
+      ? `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(explanation.searchQuery)}`
+      : null;
+
+    res.json({ explanation });
   } catch (err) {
     console.error('AI explain error:', err);
-    res.status(500).json({ message: err.message || 'Failed to generate explanations.' });
+    res.status(500).json({ message: err.message || 'Failed to generate explanation.' });
   }
 });
 

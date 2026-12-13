@@ -2,11 +2,11 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import api from '../api/axios';
 
-/* ── small sub-component: explanation panel for one question ── */
-function ExplanationPanel({ exp, q }) {
+/* ── AI explanation panel for one question ── */
+function ExplanationPanel({ exp }) {
   return (
     <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm space-y-3">
-      {/* concept badge */}
+      {/* concept */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="inline-flex items-center gap-1.5 bg-blue-600 text-white text-xs font-semibold px-2.5 py-1 rounded-full">
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -15,41 +15,35 @@ function ExplanationPanel({ exp, q }) {
           </svg>
           Concept
         </span>
-        <span className="text-blue-800 font-medium">{exp.concept}</span>
+        <span className="text-blue-800 font-medium text-xs">{exp.concept}</span>
       </div>
 
-      {/* correct answer explanation */}
+      {/* correct explanation */}
       <div>
         <p className="text-xs font-semibold text-emerald-700 uppercase tracking-wide mb-1">✓ Why the correct answer is correct</p>
-        <p className="text-gray-700 leading-relaxed">{exp.correctExplanation}</p>
+        <p className="text-gray-700 leading-relaxed text-xs">{exp.correctExplanation}</p>
       </div>
 
-      {/* wrong answer explanation */}
-      {exp.wrongExplanation && !exp.wrongExplanation.startsWith('Great job') && (
+      {/* wrong explanation — hide if correct */}
+      {exp.wrongExplanation && exp.wrongExplanation !== 'Correct!' && (
         <div>
           <p className="text-xs font-semibold text-red-600 uppercase tracking-wide mb-1">✗ Why your answer was wrong</p>
-          <p className="text-gray-700 leading-relaxed">{exp.wrongExplanation}</p>
+          <p className="text-gray-700 leading-relaxed text-xs">{exp.wrongExplanation}</p>
         </div>
       )}
-
-      {/* per-option breakdown for MCQ — removed, keeping panel lean */}
 
       {/* study tip */}
       {exp.studyTip && (
         <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex gap-2 items-start">
-          <span className="text-amber-500 mt-0.5 shrink-0">💡</span>
+          <span className="text-amber-500 shrink-0">💡</span>
           <p className="text-amber-800 text-xs leading-relaxed">{exp.studyTip}</p>
         </div>
       )}
 
-      {/* Wikipedia link */}
+      {/* wikipedia link */}
       {exp.wikiLink && (
-        <a
-          href={exp.wikiLink}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 hover:underline font-medium transition"
-        >
+        <a href={exp.wikiLink} target="_blank" rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 hover:underline font-medium transition">
           <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
               d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
@@ -57,6 +51,67 @@ function ExplanationPanel({ exp, q }) {
           Read more on Wikipedia →
         </a>
       )}
+    </div>
+  );
+}
+
+/* ── per-question explain button ── */
+function ExplainButton({ resultId, questionIndex, isCorrect }) {
+  const [exp, setExp] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+
+  const fetch = async () => {
+    if (exp) { setOpen(o => !o); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const { data } = await api.post(`/ai/explain/${resultId}/${questionIndex}`);
+      setExp(data.explanation);
+      setOpen(true);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Failed to load explanation.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="mt-3">
+      <button
+        onClick={fetch}
+        disabled={loading}
+        className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 hover:text-blue-800 disabled:text-blue-300 transition"
+      >
+        {loading ? (
+          <>
+            <svg className="w-3.5 h-3.5 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+            </svg>
+            Getting explanation…
+          </>
+        ) : exp ? (
+          <>
+            <svg className={`w-3 h-3 transition-transform ${open ? 'rotate-90' : ''}`}
+              fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+            </svg>
+            {open ? 'Hide explanation' : 'Show explanation'}
+          </>
+        ) : (
+          <>
+            <svg className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+                d="M13 10V3L4 14h7v7l9-11h-7z" />
+            </svg>
+            {isCorrect ? 'Explain this question' : 'Explain with AI'}
+          </>
+        )}
+      </button>
+      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
+      {exp && open && <ExplanationPanel exp={exp} />}
     </div>
   );
 }
@@ -69,14 +124,6 @@ export default function ResultDetail() {
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-
-  // AI explanation state
-  const [explanations, setExplanations] = useState(null);   // array once loaded
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiError, setAiError] = useState('');
-  const [openExp, setOpenExp] = useState({});               // { [qIndex]: bool }
-
-  const isFresh = location.state?.fresh;
 
   useEffect(() => {
     api.get(`/results/${id}`)
@@ -92,25 +139,6 @@ export default function ResultDetail() {
     if (h > 0) return `${h}h ${m}m ${s}s`;
     return `${m}m ${s}s`;
   };
-
-  const fetchExplanations = async () => {
-    setAiLoading(true);
-    setAiError('');
-    try {
-      const { data } = await api.post(`/ai/explain/${id}`);
-      setExplanations(data.explanations);
-      // auto-open all questions
-      const all = {};
-      data.explanations.forEach((_, i) => { all[i] = true; });
-      setOpenExp(all);
-    } catch (err) {
-      setAiError(err.response?.data?.message || 'Failed to generate explanations. Please try again.');
-    } finally {
-      setAiLoading(false);
-    }
-  };
-
-  const toggleExp = (i) => setOpenExp((prev) => ({ ...prev, [i]: !prev[i] }));
 
   if (loading) return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50">
@@ -135,7 +163,7 @@ export default function ResultDetail() {
     <div className="min-h-screen bg-gray-50 py-6 px-4">
       <div className="max-w-4xl mx-auto xl:px-8">
 
-        {/* ── score card ── */}
+        {/* score card */}
         <div className="rounded-2xl shadow-lg mb-6 overflow-hidden">
           <div className={`h-1.5 w-full ${result.passed ? 'bg-gradient-to-r from-emerald-400 to-green-500' : 'bg-gradient-to-r from-red-400 to-rose-500'}`} />
           <div className={`p-6 sm:p-8 ${result.passed ? 'bg-gradient-to-br from-emerald-600 to-green-700' : 'bg-gradient-to-br from-red-600 to-rose-700'} text-white`}>
@@ -170,7 +198,7 @@ export default function ResultDetail() {
           </div>
         </div>
 
-        {/* ── summary stats ── */}
+        {/* summary stats */}
         <div className="grid grid-cols-3 gap-3 mb-6">
           {[
             { label: 'Total Questions', value: exam.questions?.length || 0, color: 'bg-indigo-50 text-indigo-700 border-indigo-100' },
@@ -184,77 +212,22 @@ export default function ResultDetail() {
           ))}
         </div>
 
-        {/* ── AI explanation CTA ── */}
-        <div className="bg-white rounded-2xl shadow-sm border border-blue-100 p-5 mb-6">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="flex items-center gap-3 flex-1 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center shrink-0 shadow-sm">
-                <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
-                    d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.347.347A3.001 3.001 0 0112 21a3.001 3.001 0 01-2.07-.82l-.347-.347z" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="font-bold text-gray-800 text-sm">AI Question Explanations</h3>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Get a full explanation for every question — why each option is right or wrong, the core concept, a study tip, and a Wikipedia link.
-                </p>
-              </div>
-            </div>
-            {!explanations ? (
-              <button
-                onClick={fetchExplanations}
-                disabled={aiLoading}
-                className="shrink-0 flex items-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold px-4 py-2.5 rounded-xl transition text-sm shadow-sm whitespace-nowrap"
-              >
-                {aiLoading ? (
-                  <>
-                    <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                    </svg>
-                    Generating…
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                    </svg>
-                    Explain All Questions
-                  </>
-                )}
-              </button>
-            ) : (
-              <span className="shrink-0 inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-100 px-3 py-1.5 rounded-full">
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                </svg>
-                Explanations ready
-              </span>
-            )}
-          </div>
-          {aiError && (
-            <p className="mt-3 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{aiError}</p>
-          )}
-          {aiLoading && (
-            <div className="mt-3 flex items-center gap-2 text-xs text-blue-600">
-              <svg className="w-3.5 h-3.5 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-              </svg>
-              Analysing {exam.questions?.length} questions with AI — this takes about 10–15 seconds…
-            </div>
-          )}
+        {/* AI hint banner */}
+        <div className="flex items-center gap-3 bg-blue-50 border border-blue-100 rounded-xl px-4 py-3 mb-6">
+          <span className="text-blue-500 text-lg shrink-0">🤖</span>
+          <p className="text-xs text-blue-700">
+            Click <strong>"Explain with AI"</strong> on any question below to get a full explanation, study tip, and Wikipedia link.
+          </p>
         </div>
 
-        {/* ── answer review ── */}
+        {/* answer review */}
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden mb-6">
           <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between">
             <h2 className="font-bold text-gray-800 text-base sm:text-lg">Answer Review</h2>
             <span className="text-xs text-gray-400">{exam.questions?.length} questions</span>
           </div>
 
-          {/* desktop table */}
+          {/* desktop */}
           <div className="hidden sm:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -269,10 +242,9 @@ export default function ResultDetail() {
                   const ans = result.answers[i];
                   const isCorrect = ans?.isCorrect;
                   const selected = ans?.selectedIndex;
-                  const exp = explanations?.[i];
 
                   return (
-                    <tr key={i} className={`transition ${isCorrect ? 'hover:bg-gray-50/80' : 'bg-red-50/20 hover:bg-red-50/40'}`}>
+                    <tr key={i} className={isCorrect ? 'hover:bg-gray-50/80' : 'bg-red-50/20 hover:bg-red-50/40'}>
                       <td className="px-5 py-4 text-gray-400 font-mono text-xs align-top">{i + 1}</td>
                       <td className="px-5 py-4">
                         <p className="text-gray-800 font-medium text-sm leading-snug mb-3">{q.text}</p>
@@ -282,30 +254,30 @@ export default function ResultDetail() {
                           </pre>
                         )}
 
-                        {/* MCQ / True-False options */}
+                        {/* MCQ / True-False */}
                         {(q.type === 'mcq' || !q.type || q.type === 'truefalse') && (
                           <div className="space-y-1.5">
                             {(q.type === 'truefalse' ? ['True', 'False'] : q.options).map((opt, j) => {
                               const isCorrectOpt = j === q.correctIndex;
                               const isSelected = j === selected;
-                              const isWrongSelected = isSelected && !isCorrect;
-                              let rowClass = 'text-gray-500 bg-transparent';
-                              if (isCorrectOpt && isSelected) rowClass = 'bg-emerald-100 text-emerald-800 font-semibold';
-                              else if (isCorrectOpt) rowClass = 'bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200';
-                              else if (isWrongSelected) rowClass = 'bg-red-100 text-red-800 font-semibold';
+                              const isWrong = isSelected && !isCorrect;
+                              let cls = 'text-gray-500';
+                              if (isCorrectOpt && isSelected) cls = 'bg-emerald-100 text-emerald-800 font-semibold';
+                              else if (isCorrectOpt) cls = 'bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200';
+                              else if (isWrong) cls = 'bg-red-100 text-red-800 font-semibold';
                               return (
-                                <div key={j} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs ${rowClass}`}>
+                                <div key={j} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs ${cls}`}>
                                   <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                                     isCorrectOpt && isSelected ? 'bg-emerald-500 text-white'
                                     : isCorrectOpt ? 'bg-emerald-400 text-white'
-                                    : isWrongSelected ? 'bg-red-500 text-white'
+                                    : isWrong ? 'bg-red-500 text-white'
                                     : 'bg-gray-200 text-gray-500'
                                   }`}>
                                     {q.type === 'truefalse' ? (j === 0 ? 'T' : 'F') : String.fromCharCode(65 + j)}
                                   </span>
                                   <span className="flex-1">{opt}</span>
-                                  {isCorrectOpt && !isWrongSelected && <span className="ml-auto text-emerald-600 font-semibold text-xs shrink-0">✓ Correct</span>}
-                                  {isWrongSelected && <span className="ml-auto text-red-500 font-semibold text-xs shrink-0">✗ Your answer</span>}
+                                  {isCorrectOpt && !isWrong && <span className="ml-auto text-emerald-600 font-semibold text-xs shrink-0">✓ Correct</span>}
+                                  {isWrong && <span className="ml-auto text-red-500 font-semibold text-xs shrink-0">✗ Your answer</span>}
                                 </div>
                               );
                             })}
@@ -338,38 +310,14 @@ export default function ResultDetail() {
                           </div>
                         )}
 
-                        {/* AI explanation toggle */}
-                        {exp && (
-                          <div className="mt-3">
-                            <button
-                              onClick={() => toggleExp(i)}
-                              className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium transition"
-                            >
-                              <svg className={`w-3.5 h-3.5 transition-transform ${openExp[i] ? 'rotate-90' : ''}`}
-                                fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                              </svg>
-                              {openExp[i] ? 'Hide explanation' : 'Show AI explanation'}
-                            </button>
-                            {openExp[i] && <ExplanationPanel exp={exp} q={q} />}
-                          </div>
-                        )}
-                        {aiLoading && !exp && (
-                          <div className="mt-3 flex items-center gap-1.5 text-xs text-blue-400">
-                            <svg className="w-3 h-3 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
-                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                            </svg>
-                            Generating explanation…
-                          </div>
-                        )}
+                        {/* per-question AI explain button */}
+                        <ExplainButton resultId={id} questionIndex={i} isCorrect={!!isCorrect} />
                       </td>
                       <td className="px-5 py-4 text-center align-top pt-5">
-                        {isCorrect ? (
-                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 font-bold text-base">✓</span>
-                        ) : (
-                          <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-red-100 text-red-600 font-bold text-base">✗</span>
-                        )}
+                        {isCorrect
+                          ? <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-100 text-emerald-600 font-bold text-base">✓</span>
+                          : <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-red-100 text-red-600 font-bold text-base">✗</span>
+                        }
                       </td>
                     </tr>
                   );
@@ -378,14 +326,12 @@ export default function ResultDetail() {
             </table>
           </div>
 
-          {/* mobile cards */}
+          {/* mobile */}
           <div className="sm:hidden divide-y divide-gray-50">
             {exam.questions?.map((q, i) => {
               const ans = result.answers[i];
               const isCorrect = ans?.isCorrect;
               const selected = ans?.selectedIndex;
-              const exp = explanations?.[i];
-
               return (
                 <div key={i} className={`p-4 ${isCorrect ? '' : 'bg-red-50/40'}`}>
                   <div className="flex items-start gap-3 mb-3">
@@ -428,34 +374,11 @@ export default function ResultDetail() {
                       </div>
                     )}
                     {(q.type === 'mcq' || !q.type) && (selected === -1 || selected === undefined) && (
-                      <p className="text-xs text-gray-400 italic px-3">Not answered</p>
+                      <p className="text-xs text-gray-400 italic">Not answered</p>
                     )}
 
-                    {/* AI explanation toggle – mobile */}
-                    {exp && (
-                      <div className="mt-2">
-                        <button
-                          onClick={() => toggleExp(i)}
-                          className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-800 font-medium transition"
-                        >
-                          <svg className={`w-3 h-3 transition-transform ${openExp[i] ? 'rotate-90' : ''}`}
-                            fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                          </svg>
-                          {openExp[i] ? 'Hide explanation' : 'Show AI explanation'}
-                        </button>
-                        {openExp[i] && <ExplanationPanel exp={exp} q={q} />}
-                      </div>
-                    )}
-                    {aiLoading && !exp && (
-                      <div className="mt-2 flex items-center gap-1.5 text-xs text-blue-400">
-                        <svg className="w-3 h-3 animate-spin shrink-0" fill="none" viewBox="0 0 24 24">
-                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-                        </svg>
-                        Generating…
-                      </div>
-                    )}
+                    {/* per-question AI explain button — mobile */}
+                    <ExplainButton resultId={id} questionIndex={i} isCorrect={!!isCorrect} />
                   </div>
                 </div>
               );
@@ -463,14 +386,14 @@ export default function ResultDetail() {
           </div>
         </div>
 
-        {/* ── bottom nav ── */}
+        {/* bottom nav */}
         <div className="flex flex-col sm:flex-row gap-3">
           <button onClick={() => navigate('/dashboard')}
-            className="flex-1 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-semibold py-3 rounded-xl transition text-sm shadow-sm shadow-indigo-200">
+            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl transition text-sm">
             ← Back to Dashboard
           </button>
           <button onClick={() => navigate('/results')}
-            className="flex-1 border border-gray-200 hover:bg-gray-50 active:bg-gray-100 text-gray-700 font-semibold py-3 rounded-xl transition text-sm">
+            className="flex-1 border border-gray-200 hover:bg-gray-50 text-gray-700 font-semibold py-3 rounded-xl transition text-sm">
             View All Results
           </button>
         </div>
