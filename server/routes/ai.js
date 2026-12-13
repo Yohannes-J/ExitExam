@@ -5,7 +5,7 @@ import { protect } from '../middleware/auth.js';
 const router = express.Router();
 
 const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent';
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
 /**
  * POST /api/ai/explain/:resultId
@@ -102,9 +102,8 @@ ${questionBlocks.join('\n\n')}`;
     if (!geminiRes.ok) {
       const errText = await geminiRes.text();
       console.error('Gemini API error status:', geminiRes.status, errText.slice(0, 1000));
-      // Send the actual Gemini error back so we can read it in the browser
       return res.status(502).json({
-        message: `Gemini error ${geminiRes.status}: ${errText.slice(0, 300)}`,
+        message: `AI service error (${geminiRes.status}). Please try again.`,
       });
     }
 
