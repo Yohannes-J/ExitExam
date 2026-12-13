@@ -3,7 +3,11 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import api from '../api/axios';
 
 /* ── AI explanation panel for one question ── */
-function ExplanationPanel({ exp }) {
+function ExplanationPanel({ exp, q }) {
+  const optionLabels = q?.type === 'truefalse' ? ['True', 'False'] : q?.options || [];
+  const optionExps = exp.optionExplanations || {};
+  const hasOptions = Object.keys(optionExps).length > 0 && optionLabels.length > 0;
+
   return (
     <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm space-y-3">
       {/* concept */}
@@ -24,11 +28,47 @@ function ExplanationPanel({ exp }) {
         <p className="text-gray-700 leading-relaxed text-xs">{exp.correctExplanation}</p>
       </div>
 
-      {/* wrong explanation — hide if correct */}
+      {/* wrong explanation */}
       {exp.wrongExplanation && exp.wrongExplanation !== 'Correct!' && (
         <div>
           <p className="text-xs font-semibold text-red-600 uppercase tracking-wide mb-1">✗ Why your answer was wrong</p>
           <p className="text-gray-700 leading-relaxed text-xs">{exp.wrongExplanation}</p>
+        </div>
+      )}
+
+      {/* per-option breakdown */}
+      {hasOptions && (
+        <div>
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Each choice explained</p>
+          <div className="space-y-2">
+            {optionLabels.map((opt, j) => {
+              const key = String.fromCharCode(65 + j);
+              const optExp = optionExps[key];
+              const isCorrect = j === q.correctIndex;
+              return (
+                <div key={j} className={`rounded-lg px-3 py-2 flex gap-2 items-start text-xs ${
+                  isCorrect ? 'bg-emerald-50 border border-emerald-200' : 'bg-white border border-gray-200'
+                }`}>
+                  <span className={`shrink-0 w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold mt-0.5 ${
+                    isCorrect ? 'bg-emerald-500 text-white' : 'bg-gray-200 text-gray-600'
+                  }`}>
+                    {key}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <span className={`font-semibold ${isCorrect ? 'text-emerald-700' : 'text-gray-700'}`}>
+                      {opt}
+                    </span>
+                    {optExp && (
+                      <p className="text-gray-500 mt-0.5 leading-relaxed">{optExp}</p>
+                    )}
+                  </div>
+                  {isCorrect && (
+                    <span className="shrink-0 text-emerald-600 font-semibold text-xs">✓</span>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -56,7 +96,7 @@ function ExplanationPanel({ exp }) {
 }
 
 /* ── per-question explain button ── */
-function ExplainButton({ resultId, questionIndex, isCorrect }) {
+function ExplainButton({ resultId, questionIndex, isCorrect, q }) {
   const [exp, setExp] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -111,7 +151,7 @@ function ExplainButton({ resultId, questionIndex, isCorrect }) {
         )}
       </button>
       {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
-      {exp && open && <ExplanationPanel exp={exp} />}
+      {exp && open && <ExplanationPanel exp={exp} q={q} />}
     </div>
   );
 }
@@ -311,7 +351,7 @@ export default function ResultDetail() {
                         )}
 
                         {/* per-question AI explain button */}
-                        <ExplainButton resultId={id} questionIndex={i} isCorrect={!!isCorrect} />
+                        <ExplainButton resultId={id} questionIndex={i} isCorrect={!!isCorrect} q={q} />
                       </td>
                       <td className="px-5 py-4 text-center align-top pt-5">
                         {isCorrect
@@ -378,7 +418,7 @@ export default function ResultDetail() {
                     )}
 
                     {/* per-question AI explain button — mobile */}
-                    <ExplainButton resultId={id} questionIndex={i} isCorrect={!!isCorrect} />
+                    <ExplainButton resultId={id} questionIndex={i} isCorrect={!!isCorrect} q={q} />
                   </div>
                 </div>
               );

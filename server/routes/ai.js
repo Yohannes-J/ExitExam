@@ -15,7 +15,7 @@ async function callGemini(apiKey, prompt, attempt = 0) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 1024 },
+      generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
     }),
   });
   if ((res.status === 429 || res.status === 503) && attempt < 3) {
@@ -81,14 +81,16 @@ router.post('/explain/:resultId/:questionIndex', protect, async (req, res) => {
         : q.type === 'truefalse' ? 'A. True\nB. False' : null;
 
     const prompt = `You are an educational assistant. Explain this exam question to a student.
-Return ONLY a single JSON object with exactly these 5 fields:
+Return ONLY a single JSON object with exactly these fields:
 {
   "concept": "the core concept being tested (max 12 words)",
   "correctExplanation": "why the correct answer is correct (2 sentences max)",
   "wrongExplanation": "why the student's answer was wrong (1 sentence), or write Correct if they got it right",
+  "optionExplanations": { "A": "why this option is correct or incorrect (1 sentence)", "B": "...", ... },
   "studyTip": "one actionable tip to study this topic (1 sentence)",
   "searchQuery": "3-4 word Wikipedia search query for this concept"
 }
+Include all options in optionExplanations. For short/essay questions use an empty object {}.
 No markdown. No code fences. Raw JSON object only.
 
 Question: ${q.text}
