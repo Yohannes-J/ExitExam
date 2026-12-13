@@ -11,6 +11,7 @@ import resultRoutes from './routes/result.js';
 import adminRoutes from './routes/admin.js';
 import schoolRoutes from './routes/school.js';
 import feedbackRoutes from './routes/feedback.js';
+import aiRoutes from './routes/ai.js';
 
 dotenv.config();
 
@@ -29,6 +30,7 @@ app.use('/api/results', resultRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/schools', schoolRoutes);
 app.use('/api/feedback', feedbackRoutes);
+app.use('/api/ai', aiRoutes);
 
 const clientDist = path.join(__dirname, '../client/dist');
 app.use(express.static(clientDist));
