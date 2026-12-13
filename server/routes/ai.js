@@ -4,15 +4,66 @@ import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
 
+// Use the lightest stable model with the highest free-tier quota
 const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-4-neon:generateContent';
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent';
+
+// Wait ms milliseconds
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Call Gemini with up to 3 retries on 429/503
+async function callGemini(apiKey, prompt, attempt = 0) {
+  const res = await fetch(`${GEMINI_URL}?key=${apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
+    }),
+  });
+
+  if ((res.status === 429 || res.status === 503) && attempt < 3) {
+    // exponential backoff: 2s, 4s, 8s
+    await sleep(2000 * Math.pow(2, attempt));
+    return callGemini(apiKey, prompt, attempt + 1);
+  }
+
+  return res;
+}
+
+// Build the prompt for a batch of questions
+function buildPrompt(questionBlocks) {
+  return `You are an educational assistant helping students understand their exam results.
+
+For each question below, provide a clear explanation.
+Return ONLY a valid JSON array with exactly ${questionBlocks.length} objects, one per question, in order.
+Each object must have these fields:
+- "concept": one sentence naming the core concept being tested
+- "correctExplanation": 2-3 sentences explaining why the correct answer is correct
+- "wrongExplanation": 1-2 sentences explaining why the student answer was wrong, or "Great job, your answer was correct!" if they got it right
+- "optionExplanations": object with keys matching the options e.g. {"A":"...","B":"..."} for mcq/truefalse, or {} for short/essay
+- "studyTip": one actionable study tip related to this concept
+- "searchQuery": 3-6 words suitable as a Wikipedia search for the core concept
+
+IMPORTANT: Return raw JSON only. No markdown. No code fences. No comments.
+
+${questionBlocks.join('\n\n')}`;
+}
+
+// Extract and parse JSON array from raw Gemini text
+function parseJsonArray(raw) {
+  const cleaned = raw
+    .replace(/^[\s\S]*?(\[)/m, '[')
+    .replace(/\]\s*[\s\S]*$/, ']')
+    .trim();
+  return JSON.parse(cleaned);
+}
 
 /**
  * POST /api/ai/explain/:resultId
  */
 router.post('/explain/:resultId', protect, async (req, res) => {
   try {
-    // Read key at request time (not module load time) so Render env vars are picked up
     const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
     if (!GEMINI_API_KEY) {
@@ -35,6 +86,7 @@ router.post('/explain/:resultId', protect, async (req, res) => {
     const exam = result.exam;
     const questions = exam.questions;
 
+    // Build one block per question
     const questionBlocks = questions.map((q, i) => {
       const ans = result.answers[i];
 
@@ -71,71 +123,52 @@ router.post('/explain/:resultId', protect, async (req, res) => {
         .join('\n');
     });
 
-    const prompt = `You are an educational assistant helping students understand their exam results.
-
-For each question below, provide a clear explanation.
-Return ONLY a valid JSON array with exactly ${questions.length} objects, one per question, in order.
-Each object must have these fields (use double quotes for all keys and string values):
-- "concept": one sentence naming the core concept being tested
-- "correctExplanation": 2-3 sentences explaining why the correct answer is correct
-- "wrongExplanation": 1-2 sentences explaining why the student answer was wrong, or "Great job, your answer was correct!" if they got it right
-- "optionExplanations": object with keys "A","B","C","D" (only for mcq/truefalse, use empty object {} for short/essay)
-- "studyTip": one actionable study tip related to this concept
-- "searchQuery": 3-6 words suitable as a Wikipedia search for the core concept
-
-IMPORTANT: Return raw JSON only. No markdown. No code fences. No comments. No trailing commas.
-
-${questionBlocks.join('\n\n')}`;
-
-    const geminiRes = await fetch(`${GEMINI_URL}?key=${GEMINI_API_KEY}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.3,
-          maxOutputTokens: 8192,
-        },
-      }),
-    });
-
-    if (!geminiRes.ok) {
-      const errText = await geminiRes.text();
-      console.error('Gemini API error status:', geminiRes.status, errText.slice(0, 1000));
-      return res.status(502).json({
-        message: `AI service error (${geminiRes.status}). Please try again.`,
-      });
+    // Split into batches of 5 questions to stay under token limits
+    const BATCH_SIZE = 5;
+    const batches = [];
+    for (let i = 0; i < questionBlocks.length; i += BATCH_SIZE) {
+      batches.push(questionBlocks.slice(i, i + BATCH_SIZE));
     }
 
-    const geminiData = await geminiRes.json();
-    const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const allExplanations = [];
 
-    if (!rawText) {
-      console.error('Gemini returned empty text. Full response:', JSON.stringify(geminiData).slice(0, 500));
-      return res.status(502).json({ message: 'AI returned an empty response. Please try again.' });
+    for (let b = 0; b < batches.length; b++) {
+      const batch = batches[b];
+      const prompt = buildPrompt(batch);
+
+      const geminiRes = await callGemini(GEMINI_API_KEY, prompt);
+
+      if (!geminiRes.ok) {
+        const errText = await geminiRes.text();
+        console.error(`Gemini error on batch ${b + 1}:`, geminiRes.status, errText.slice(0, 500));
+        return res.status(502).json({
+          message: `AI service error (${geminiRes.status}). Please try again in a moment.`,
+        });
+      }
+
+      const geminiData = await geminiRes.json();
+      const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+      if (!rawText) {
+        console.error(`Gemini empty response on batch ${b + 1}`);
+        return res.status(502).json({ message: 'AI returned an empty response. Please try again.' });
+      }
+
+      let batchExplanations;
+      try {
+        batchExplanations = parseJsonArray(rawText);
+      } catch {
+        console.error(`JSON parse failed on batch ${b + 1}. Sample:`, rawText.slice(0, 400));
+        return res.status(502).json({ message: 'AI returned an unexpected format. Please try again.' });
+      }
+
+      allExplanations.push(...batchExplanations);
+
+      // Small delay between batches to avoid rate limits
+      if (b < batches.length - 1) await sleep(1000);
     }
 
-    // Aggressively strip any wrapping the model adds
-    const cleaned = rawText
-      .replace(/^[\s\S]*?(\[)/m, '[')   // remove anything before the first [
-      .replace(/\]\s*[\s\S]*$/, ']')    // remove anything after the last ]
-      .trim();
-
-    let explanations;
-    try {
-      explanations = JSON.parse(cleaned);
-    } catch (parseErr) {
-      console.error('JSON parse failed. Raw text sample:', rawText.slice(0, 800));
-      return res.status(502).json({
-        message: 'AI returned an unexpected format. Please try again.',
-      });
-    }
-
-    if (!Array.isArray(explanations)) {
-      return res.status(502).json({ message: 'AI response was not an array. Please try again.' });
-    }
-
-    const enriched = explanations.map((exp) => ({
+    const enriched = allExplanations.map((exp) => ({
       ...exp,
       wikiLink: exp.searchQuery
         ? `https://en.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(exp.searchQuery)}`
