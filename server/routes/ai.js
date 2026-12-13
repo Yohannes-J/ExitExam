@@ -52,10 +52,13 @@ ${questionBlocks.join('\n\n')}`;
 
 // Extract and parse JSON array from raw Gemini text
 function parseJsonArray(raw) {
-  const cleaned = raw
-    .replace(/^[\s\S]*?(\[)/m, '[')
-    .replace(/\]\s*[\s\S]*$/, ']')
-    .trim();
+  // Find the first [ and last ] and extract everything between them
+  const start = raw.indexOf('[');
+  const end = raw.lastIndexOf(']');
+  if (start === -1 || end === -1 || end <= start) {
+    throw new Error('No JSON array found in response');
+  }
+  const cleaned = raw.slice(start, end + 1).trim();
   return JSON.parse(cleaned);
 }
 
@@ -159,7 +162,7 @@ router.post('/explain/:resultId', protect, async (req, res) => {
         batchExplanations = parseJsonArray(rawText);
       } catch {
         console.error(`JSON parse failed on batch ${b + 1}. Full raw text:`, rawText);
-        return res.status(502).json({ message: 'AI returned an unexpected format. Please try again.', debug: rawText.slice(0, 500) });
+        return res.status(502).json({ message: 'AI returned an unexpected format. Please try again.' });
       }
 
       allExplanations.push(...batchExplanations);

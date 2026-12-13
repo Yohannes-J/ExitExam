@@ -118,7 +118,7 @@ export default function ResultDetail() {
       data.explanations.forEach((_, i) => { all[i] = true; });
       setOpenExp(all);
     } catch (err) {
-      setAiError((err.response?.data?.debug ? err.response.data.debug + '\n\n' : '') + (err.response?.data?.message || 'Failed to generate explanations. Please try again.'));
+      setAiError(err.response?.data?.message || 'Failed to generate explanations. Please try again.');
     } finally {
       setAiLoading(false);
     }
