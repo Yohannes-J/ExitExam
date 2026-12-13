@@ -15,7 +15,7 @@ async function callGemini(apiKey, prompt, attempt = 0) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
+      generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
     }),
   });
   if ((res.status === 429 || res.status === 503) && attempt < 3) {
@@ -27,9 +27,27 @@ async function callGemini(apiKey, prompt, attempt = 0) {
 
 function parseJsonObject(raw) {
   const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start === -1 || end === -1 || end <= start) throw new Error('No JSON object found');
-  return JSON.parse(raw.slice(start, end + 1));
+  if (start === -1) throw new Error('No JSON object found');
+
+  let text = raw.slice(start);
+
+  // Try to parse as-is first
+  const end = text.lastIndexOf('}');
+  if (end !== -1) {
+    try { return JSON.parse(text.slice(0, end + 1)); } catch {}
+  }
+
+  // Response was truncated — try to close any open string and the object
+  // Strip the last incomplete value and close the JSON
+  text = text
+    .replace(/,\s*"[^"]*"\s*:\s*"[^"]*$/, '')  // remove last incomplete key:value
+    .replace(/,\s*"[^"]*"\s*$/, '')              // remove last incomplete key
+    .replace(/,\s*$/, '');                        // remove trailing comma
+
+  if (!text.endsWith('}')) text += '}';
+  if (!text.startsWith('{')) throw new Error('Cannot recover JSON');
+
+  return JSON.parse(text);
 }
 
 /**
@@ -80,18 +98,17 @@ router.post('/explain/:resultId/:questionIndex', protect, async (req, res) => {
         ? q.options.map((o, j) => `${String.fromCharCode(65 + j)}. ${o}`).join('\n')
         : q.type === 'truefalse' ? 'A. True\nB. False' : null;
 
-    const prompt = `You are an educational assistant. Explain this exam question to a student.
-Return ONLY a single JSON object with exactly these fields:
+    const prompt = `You are an educational assistant. Explain this exam question briefly.
+Return ONLY a single JSON object with these fields. Keep every value SHORT (max 20 words each):
 {
-  "concept": "the core concept being tested (max 12 words)",
-  "correctExplanation": "why the correct answer is correct (2 sentences max)",
-  "wrongExplanation": "why the student's answer was wrong (1 sentence), or write Correct if they got it right",
-  "optionExplanations": { "A": "why this option is correct or incorrect (1 sentence)", "B": "...", ... },
-  "studyTip": "one actionable tip to study this topic (1 sentence)",
-  "searchQuery": "3-4 word Wikipedia search query for this concept"
+  "concept": "core concept in max 10 words",
+  "correctExplanation": "why correct answer is right in max 20 words",
+  "wrongExplanation": "why student was wrong in max 15 words, or just: Correct",
+  "optionExplanations": { "A": "max 10 words", "B": "max 10 words", ... one key per option },
+  "studyTip": "max 15 words",
+  "searchQuery": "3 words for Wikipedia"
 }
-Include all options in optionExplanations. For short/essay questions use an empty object {}.
-No markdown. No code fences. Raw JSON object only.
+No markdown. No code fences. Raw JSON only. Stop after the closing brace.
 
 Question: ${q.text}
 ${q.code ? `Code:\n${q.code}` : ''}
