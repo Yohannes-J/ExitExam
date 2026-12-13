@@ -33,16 +33,15 @@ async function callGemini(apiKey, prompt, attempt = 0) {
 
 // Build the prompt for a batch of questions
 function buildPrompt(questionBlocks) {
-  return `You are an educational assistant. For each question below return a JSON array.
-Return ONLY a valid JSON array with exactly ${questionBlocks.length} objects in order.
-Each object must have ONLY these fields (keep values concise):
-- "concept": max 15 words naming the core concept
-- "correctExplanation": max 2 sentences why the correct answer is correct
-- "wrongExplanation": max 1 sentence why the student was wrong, or "Correct!" if they got it right
-- "studyTip": max 1 sentence actionable study tip
-- "searchQuery": 3-5 words for a Wikipedia search
+  return `You are an educational assistant. Return a JSON array with exactly ${questionBlocks.length} object(s).
+Each object has ONLY these 5 fields (be very brief — max 20 words per field):
+"concept", "correctExplanation", "wrongExplanation", "studyTip", "searchQuery"
 
-Do NOT include optionExplanations. Return raw JSON only, no markdown, no code fences.
+Rules:
+- "wrongExplanation": write "Correct!" if the student got it right
+- "searchQuery": 3-4 words only
+- NO optionExplanations, NO extra fields
+- Raw JSON only, no markdown, no code fences, no trailing text after the closing ]
 
 ${questionBlocks.join('\n\n')}`;
 }
@@ -123,8 +122,8 @@ router.post('/explain/:resultId', protect, async (req, res) => {
         .join('\n');
     });
 
-    // Split into batches of 3 questions to stay well under output token limits
-    const BATCH_SIZE = 3;
+    // Split into batches of 2 questions to avoid MAX_TOKENS cutoff
+    const BATCH_SIZE = 2;
     const batches = [];
     for (let i = 0; i < questionBlocks.length; i += BATCH_SIZE) {
       batches.push(questionBlocks.slice(i, i + BATCH_SIZE));
