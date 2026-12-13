@@ -10,7 +10,7 @@ const questionSchema = new mongoose.Schema({
   points: { type: Number, default: 1 },
 });
 
-econst examSchema = new mongoose.Schema(
+const examSchema = new mongoose.Schema(
   {
     title: { type: String, required: true },
     description: { type: String, default: '' },
