@@ -18,7 +18,7 @@ async function callGemini(apiKey, prompt, attempt = 0) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
+      generationConfig: { temperature: 0.3, maxOutputTokens: 8192 },
     }),
   });
 
@@ -33,19 +33,16 @@ async function callGemini(apiKey, prompt, attempt = 0) {
 
 // Build the prompt for a batch of questions
 function buildPrompt(questionBlocks) {
-  return `You are an educational assistant helping students understand their exam results.
+  return `You are an educational assistant. For each question below return a JSON array.
+Return ONLY a valid JSON array with exactly ${questionBlocks.length} objects in order.
+Each object must have ONLY these fields (keep values concise):
+- "concept": max 15 words naming the core concept
+- "correctExplanation": max 2 sentences why the correct answer is correct
+- "wrongExplanation": max 1 sentence why the student was wrong, or "Correct!" if they got it right
+- "studyTip": max 1 sentence actionable study tip
+- "searchQuery": 3-5 words for a Wikipedia search
 
-For each question below, provide a clear explanation.
-Return ONLY a valid JSON array with exactly ${questionBlocks.length} objects, one per question, in order.
-Each object must have these fields:
-- "concept": one sentence naming the core concept being tested
-- "correctExplanation": 2-3 sentences explaining why the correct answer is correct
-- "wrongExplanation": 1-2 sentences explaining why the student answer was wrong, or "Great job, your answer was correct!" if they got it right
-- "optionExplanations": object with keys matching the options e.g. {"A":"...","B":"..."} for mcq/truefalse, or {} for short/essay
-- "studyTip": one actionable study tip related to this concept
-- "searchQuery": 3-6 words suitable as a Wikipedia search for the core concept
-
-IMPORTANT: Return raw JSON only. No markdown. No code fences. No comments.
+Do NOT include optionExplanations. Return raw JSON only, no markdown, no code fences.
 
 ${questionBlocks.join('\n\n')}`;
 }
@@ -126,8 +123,8 @@ router.post('/explain/:resultId', protect, async (req, res) => {
         .join('\n');
     });
 
-    // Split into batches of 5 questions to stay under token limits
-    const BATCH_SIZE = 5;
+    // Split into batches of 3 questions to stay well under output token limits
+    const BATCH_SIZE = 3;
     const batches = [];
     for (let i = 0; i < questionBlocks.length; i += BATCH_SIZE) {
       batches.push(questionBlocks.slice(i, i + BATCH_SIZE));
@@ -168,7 +165,6 @@ router.post('/explain/:resultId', protect, async (req, res) => {
         console.error('Last 200 chars:', rawText.slice(-200));
         return res.status(502).json({
           message: 'AI returned an unexpected format. Please try again.',
-          debug: rawText.slice(0, 800),
         });
       }
 

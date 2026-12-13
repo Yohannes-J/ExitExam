@@ -4,7 +4,6 @@ import api from '../api/axios';
 
 /* ── small sub-component: explanation panel for one question ── */
 function ExplanationPanel({ exp, q }) {
-  const optionKeys = exp.optionExplanations ? Object.keys(exp.optionExplanations) : [];
   return (
     <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/60 p-4 text-sm space-y-3">
       {/* concept badge */}
@@ -33,20 +32,7 @@ function ExplanationPanel({ exp, q }) {
         </div>
       )}
 
-      {/* per-option breakdown for MCQ */}
-      {optionKeys.length > 0 && (q?.type === 'mcq' || !q?.type || q?.type === 'truefalse') && (
-        <div>
-          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Option breakdown</p>
-          <div className="space-y-1.5">
-            {optionKeys.map((key) => (
-              <div key={key} className="flex gap-2 text-xs text-gray-600">
-                <span className="shrink-0 font-bold text-gray-500 w-4">{key}.</span>
-                <span>{exp.optionExplanations[key]}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      {/* per-option breakdown for MCQ — removed, keeping panel lean */}
 
       {/* study tip */}
       {exp.studyTip && (
@@ -118,9 +104,7 @@ export default function ResultDetail() {
       data.explanations.forEach((_, i) => { all[i] = true; });
       setOpenExp(all);
     } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to generate explanations. Please try again.';
-      const debug = err.response?.data?.debug || '';
-      setAiError(msg + (debug ? '\n\nRAW: ' + debug : ''));
+      setAiError(err.response?.data?.message || 'Failed to generate explanations. Please try again.');
     } finally {
       setAiLoading(false);
     }
@@ -250,7 +234,7 @@ export default function ResultDetail() {
             )}
           </div>
           {aiError && (
-            <p className="mt-3 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 whitespace-pre-wrap break-all">{aiError}</p>
+            <p className="mt-3 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{aiError}</p>
           )}
           {aiLoading && (
             <div className="mt-3 flex items-center gap-2 text-xs text-blue-600">
