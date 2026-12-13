@@ -142,7 +142,7 @@ export default function Dashboard() {
                 <span className={`shrink-0 text-xs font-semibold px-2.5 py-1 rounded-full ${
                   exam.submitted ? 'bg-green-100 text-green-700' : 'bg-indigo-100 text-indigo-700'
                 }`}>
-                  {exam.submitted ? '✓ Done' : 'Pending'}
+                  {exam.submitted ? '✓ Done' : exam.hasAccessCode ? '🔒 Locked' : 'Pending'}
                 </span>
               </div>
 

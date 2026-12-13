@@ -5,28 +5,24 @@ import { protect } from '../middleware/auth.js';
 
 const router = express.Router();
 
+// List available exams for the student
 router.get('/', protect, async (req, res) => {
   try {
     const studentDept = req.user.department || '';
-
-    
-    
-    
-    
     const deptFilter = studentDept
       ? { $or: [{ department: 'All' }, { department: studentDept }] }
       : { $or: [{ department: 'All' }, { department: '' }, { department: { $exists: false } }] };
 
-    const exams = await Exam.find({
-      isActive: true,
-      ...deptFilter,
-    }).select('-questions.correctIndex');
+    const exams = await Exam.find({ isActive: true, ...deptFilter })
+      .select('-questions.correctIndex -questions.correctText -accessCode');
 
     const results = await Result.find({ student: req.user._id }).select('exam');
     const submittedIds = results.map((r) => r.exam.toString());
+
     const data = exams.map((e) => ({
       ...e.toObject(),
       submitted: submittedIds.includes(e._id.toString()),
+      hasAccessCode: Boolean(e.accessCode && e.accessCode.trim()),
     }));
     res.json(data);
   } catch (err) {
@@ -34,31 +30,59 @@ router.get('/', protect, async (req, res) => {
   }
 });
 
+// Verify access code — called before loading the exam
+router.post('/:id/verify-code', protect, async (req, res) => {
+  try {
+    const exam = await Exam.findById(req.params.id).select('accessCode isActive department title');
+    if (!exam || !exam.isActive) return res.status(404).json({ message: 'Exam not found' });
+
+    // If no code set, always pass
+    if (!exam.accessCode || !exam.accessCode.trim()) {
+      return res.json({ valid: true });
+    }
+
+    const { code } = req.body;
+    if (!code) return res.status(400).json({ message: 'Access code is required.' });
+
+    const valid = code.trim().toUpperCase() === exam.accessCode.trim().toUpperCase();
+    if (!valid) return res.status(401).json({ message: 'Incorrect access code. Please try again.' });
+
+    res.json({ valid: true });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+});
+
+// Load a single exam (after code is verified on the client)
 router.get('/:id', protect, async (req, res) => {
   try {
     const exam = await Exam.findById(req.params.id).select('-questions.correctIndex');
     if (!exam || !exam.isActive) return res.status(404).json({ message: 'Exam not found' });
 
-    
     const studentDept = req.user.department || '';
     const examDept = exam.department || '';
     if (examDept !== 'All' && examDept !== '' && examDept !== studentDept) {
       return res.status(403).json({ message: 'This exam is not available for your department' });
     }
 
-    
     const existing = await Result.findOne({ student: req.user._id, exam: exam._id });
     if (existing) return res.status(403).json({ message: 'You have already submitted this exam' });
 
-    res.json(exam);
+    // Strip the code before sending to student
+    const data = exam.toObject();
+    delete data.accessCode;
+    // Tell the client whether a code is required (so it can gate the start screen)
+    data.hasAccessCode = Boolean(exam.accessCode && exam.accessCode.trim());
+    res.json(data);
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 });
 
+// Submit exam
 router.post('/:id/submit', protect, async (req, res) => {
   try {
-    const { answers, timeTaken } = req.body; 
+    const { answers, timeTaken } = req.body;
     const exam = await Exam.findById(req.params.id);
     if (!exam || !exam.isActive) return res.status(404).json({ message: 'Exam not found' });
 
@@ -77,9 +101,8 @@ router.post('/:id/submit', protect, async (req, res) => {
         isCorrect = selectedIndex === q.correctIndex;
       } else if (q.type === 'truefalse') {
         isCorrect = selectedIndex === q.correctIndex;
-      } else if (q.type === 'short' || q.type === 'essay') {
-        
-        isCorrect = false;
+      } else {
+        isCorrect = false; // short/essay graded manually
       }
 
       if (isCorrect) score += q.points;

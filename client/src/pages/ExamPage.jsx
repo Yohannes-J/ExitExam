@@ -46,6 +46,11 @@ export default function ExamPage() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [savedTimeLeft, setSavedTimeLeft] = useState(null);
   const [resuming, setResuming] = useState(false);
+  // Access code gate
+  const [codeVerified, setCodeVerified] = useState(false);
+  const [codeInput, setCodeInput] = useState('');
+  const [codeError, setCodeError] = useState('');
+  const [codeChecking, setCodeChecking] = useState(false);
   const [violations, setViolations] = useState(() => {
     try { return parseInt(localStorage.getItem(`violations_${id}`) || '0', 10); } catch { return 0; }
   });
@@ -85,6 +90,7 @@ export default function ExamPage() {
             timeLeftRef.current = remaining;
             setResuming(true);
             setStarted(true);
+            setCodeVerified(true); // already passed code check in previous session
           } else {
             clearSession(id);
           }
@@ -240,6 +246,19 @@ export default function ExamPage() {
     if (t % 10 === 0) persistSession(answers, currentQ, t);
   };
 
+  const handleVerifyCode = async () => {
+    setCodeError('');
+    setCodeChecking(true);
+    try {
+      await api.post(`/exams/${id}/verify-code`, { code: codeInput });
+      setCodeVerified(true);
+    } catch (err) {
+      setCodeError(err.response?.data?.message || 'Invalid code. Please try again.');
+    } finally {
+      setCodeChecking(false);
+    }
+  };
+
   const handleStart = () => {
     setStarted(true);
     startTimeRef.current = Date.now();
@@ -278,7 +297,61 @@ export default function ExamPage() {
     </div>
   );
 
-  
+  // ── Access code gate ──────────────────────────────────────────────────────
+  if (exam?.hasAccessCode && !codeVerified) return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-8">
+      <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 max-w-sm w-full text-center">
+        <div className="w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: '#22453A' }}>
+          <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2}
+              d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+          </svg>
+        </div>
+        <h1 className="text-xl font-bold text-gray-800 mb-1">{exam.title}</h1>
+        <p className="text-sm text-gray-500 mb-6">This exam requires an access code. Ask your instructor for the code when ready.</p>
+
+        <div className="mb-4">
+          <input
+            type="text"
+            value={codeInput}
+            onChange={(e) => { setCodeInput(e.target.value.toUpperCase()); setCodeError(''); }}
+            onKeyDown={(e) => e.key === 'Enter' && handleVerifyCode()}
+            className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:outline-none focus:border-indigo-500 text-center text-2xl font-mono tracking-widest uppercase transition"
+            placeholder="XXXXXX"
+            maxLength={12}
+            autoFocus
+          />
+          {codeError && (
+            <p className="mt-2 text-sm text-red-600 font-medium">{codeError}</p>
+          )}
+        </div>
+
+        <button
+          onClick={handleVerifyCode}
+          disabled={!codeInput.trim() || codeChecking}
+          className="w-full text-white font-bold py-3 rounded-xl transition text-base disabled:opacity-50"
+          style={{ backgroundColor: '#22453A' }}
+        >
+          {codeChecking ? (
+            <span className="flex items-center justify-center gap-2">
+              <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/>
+              </svg>
+              Verifying…
+            </span>
+          ) : 'Enter Exam →'}
+        </button>
+
+        <button onClick={() => navigate('/dashboard')}
+          className="mt-3 w-full text-gray-500 hover:text-gray-700 text-sm transition py-2">
+          ← Back to Dashboard
+        </button>
+      </div>
+    </div>
+  );
+
+  // ── Exam intro / start screen ─────────────────────────────────────────────
   if (!started) return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4 py-8">
       <div className="bg-white rounded-2xl shadow-xl p-6 sm:p-8 max-w-lg w-full">

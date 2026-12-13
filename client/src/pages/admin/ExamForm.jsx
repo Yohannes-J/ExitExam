@@ -27,7 +27,7 @@ export default function ExamForm() {
 
   const [form, setForm] = useState({
     title: '', description: '', subject: '', school: '', department: isTeacher ? (user?.department || '') : 'All',
-    duration: 30, passingScore: 60, isActive: true, shuffleQuestions: false, questions: [emptyQuestion()],
+    duration: 30, passingScore: 60, isActive: true, shuffleQuestions: false, accessCode: '', questions: [emptyQuestion()],
   });
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
@@ -70,7 +70,16 @@ export default function ExamForm() {
   };
   const removeQuestion = (i) => setForm((prev) => ({ ...prev, questions: prev.questions.filter((_, idx) => idx !== i) }));
 
-  const handleExportPdf = () => {
+  const generateCode = () => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    setForm(prev => ({ ...prev, accessCode: code }));
+  };
+
+  const copyCode = () => {
+    if (form.accessCode) navigator.clipboard.writeText(form.accessCode);
+  };
     if (!form.questions.length) { setError('Add at least one question before exporting.'); return; }
     exportPDF(form);
   };
@@ -260,6 +269,44 @@ export default function ExamForm() {
                   <label htmlFor="shuffleQuestions" className="text-sm font-medium text-gray-700">Shuffle question order</label>
                   <p className="text-xs text-gray-400">Each student gets a different question order</p>
                 </div>
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Access Code
+                  <span className="ml-1 text-xs text-gray-400 font-normal">(optional — students must enter this to start)</span>
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={form.accessCode || ''}
+                    onChange={(e) => setForm({ ...form, accessCode: e.target.value.toUpperCase() })}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono tracking-widest text-lg uppercase"
+                    placeholder="e.g. ABC123"
+                    maxLength={12}
+                  />
+                  <button type="button" onClick={generateCode}
+                    className="px-3 py-2 bg-indigo-100 hover:bg-indigo-200 text-indigo-700 rounded-lg text-sm font-medium transition whitespace-nowrap">
+                    Generate
+                  </button>
+                  {form.accessCode && (
+                    <button type="button" onClick={copyCode}
+                      className="px-3 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition">
+                      Copy
+                    </button>
+                  )}
+                  {form.accessCode && (
+                    <button type="button" onClick={() => setForm({ ...form, accessCode: '' })}
+                      className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-sm font-medium transition">
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {form.accessCode ? (
+                  <p className="text-xs text-emerald-600 mt-1">🔒 Students must enter this code before starting. Share it verbally when you're ready.</p>
+                ) : (
+                  <p className="text-xs text-gray-400 mt-1">Leave empty for no code restriction.</p>
+                )}
               </div>
             </div>
           </div>

@@ -78,6 +78,11 @@ export default function AdminExams() {
                     <span>❓ {exam.questions?.length} Qs</span>
                     <span>🎯 Pass: {exam.passingScore}%</span>
                     <span>📅 {new Date(exam.createdAt).toLocaleDateString()}</span>
+                    {exam.accessCode && (
+                      <span className="inline-flex items-center gap-1 bg-amber-100 text-amber-700 font-mono font-bold px-2 py-0.5 rounded-full tracking-widest">
+                        🔒 {exam.accessCode}
+                      </span>
+                    )}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap">

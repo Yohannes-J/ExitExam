@@ -10,7 +10,7 @@ const questionSchema = new mongoose.Schema({
   points: { type: Number, default: 1 },
 });
 
-const examSchema = new mongoose.Schema(
+econst examSchema = new mongoose.Schema(
   {
     title: { type: String, required: true },
     description: { type: String, default: '' },
@@ -21,6 +21,7 @@ const examSchema = new mongoose.Schema(
     questions: [questionSchema],
     isActive: { type: Boolean, default: true },
     shuffleQuestions: { type: Boolean, default: false },
+    accessCode: { type: String, default: '' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   },
   { timestamps: true }
