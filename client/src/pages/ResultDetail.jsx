@@ -118,7 +118,9 @@ export default function ResultDetail() {
       data.explanations.forEach((_, i) => { all[i] = true; });
       setOpenExp(all);
     } catch (err) {
-      setAiError(err.response?.data?.message || 'Failed to generate explanations. Please try again.');
+      const msg = err.response?.data?.message || 'Failed to generate explanations. Please try again.';
+      const debug = err.response?.data?.debug || '';
+      setAiError(msg + (debug ? '\n\nRAW: ' + debug : ''));
     } finally {
       setAiLoading(false);
     }
@@ -248,7 +250,7 @@ export default function ResultDetail() {
             )}
           </div>
           {aiError && (
-            <p className="mt-3 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{aiError}</p>
+            <p className="mt-3 text-xs text-red-600 bg-red-50 border border-red-200 rounded-lg px-3 py-2 whitespace-pre-wrap break-all">{aiError}</p>
           )}
           {aiLoading && (
             <div className="mt-3 flex items-center gap-2 text-xs text-blue-600">

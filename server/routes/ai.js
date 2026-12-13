@@ -160,9 +160,16 @@ router.post('/explain/:resultId', protect, async (req, res) => {
       let batchExplanations;
       try {
         batchExplanations = parseJsonArray(rawText);
-      } catch {
-        console.error(`JSON parse failed on batch ${b + 1}. Full raw text:`, rawText);
-        return res.status(502).json({ message: 'AI returned an unexpected format. Please try again.' });
+      } catch (parseErr) {
+        console.error(`JSON parse failed on batch ${b + 1}.`);
+        console.error('Parse error:', parseErr.message);
+        console.error('Raw text length:', rawText.length);
+        console.error('First 200 chars:', rawText.slice(0, 200));
+        console.error('Last 200 chars:', rawText.slice(-200));
+        return res.status(502).json({
+          message: 'AI returned an unexpected format. Please try again.',
+          debug: rawText.slice(0, 800),
+        });
       }
 
       allExplanations.push(...batchExplanations);
