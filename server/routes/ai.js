@@ -136,6 +136,8 @@ Student was correct: ${ans?.isCorrect ? 'Yes' : 'No'}`;
     let explanation;
     try {
       explanation = parseJsonObject(rawText);
+      console.log('Parsed explanation keys:', Object.keys(explanation));
+      console.log('optionExplanations:', JSON.stringify(explanation.optionExplanations));
     } catch {
       console.error('Parse failed. Raw:', rawText.slice(0, 300));
       return res.status(502).json({ message: 'AI returned unexpected format. Try again.' });
