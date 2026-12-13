@@ -95,16 +95,16 @@ ${questionBlocks.join('\n\n')}`;
         generationConfig: {
           temperature: 0.3,
           maxOutputTokens: 8192,
-          responseMimeType: 'application/json',
         },
       }),
     });
 
     if (!geminiRes.ok) {
       const errText = await geminiRes.text();
-      console.error('Gemini API error status:', geminiRes.status, errText.slice(0, 500));
+      console.error('Gemini API error status:', geminiRes.status, errText.slice(0, 1000));
+      // Send the actual Gemini error back so we can read it in the browser
       return res.status(502).json({
-        message: `AI service error (${geminiRes.status}). Check your GEMINI_API_KEY and try again.`,
+        message: `Gemini error ${geminiRes.status}: ${errText.slice(0, 300)}`,
       });
     }
 
