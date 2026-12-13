@@ -80,6 +80,8 @@ export default function ExamForm() {
   const copyCode = () => {
     if (form.accessCode) navigator.clipboard.writeText(form.accessCode);
   };
+
+  const handleExportPdf = () => {
     if (!form.questions.length) { setError('Add at least one question before exporting.'); return; }
     exportPDF(form);
   };
