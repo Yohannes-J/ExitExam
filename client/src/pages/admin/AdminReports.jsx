@@ -1,6 +1,5 @@
 import { useState, useEffect } from "react";
 import api from "../../api/axios";
-import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useAuth } from "../../context/AuthContext";
@@ -66,21 +65,100 @@ export default function AdminReports() {
   const passRate = filtered.length ? Math.round((filtered.filter(r => r.passed).length / filtered.length) * 100) : 0;
 
   const exportExcel = () => {
-    const rows = exportRows.map((r, i) => ({
-      "#": i + 1,
-      "Full Name": r.student?.name || "",
-      "Student ID": r.student?.studentId || "",
-      "Department": r.student?.department || "",
-      "Result (%)": r.percentage,
-      "Pass/Fail": r.passed ? "PASSED" : "FAILED",
-    }));
-    const ws = XLSX.utils.json_to_sheet(rows);
-    ws["!cols"] = [
-      { wch: 4 }, { wch: 24 }, { wch: 16 }, { wch: 20 }, { wch: 12 }, { wch: 10 },
+    // Build a minimal .xlsx (Office Open XML) with no external dependency
+    const rows = exportRows.map((r, i) => [
+      i + 1,
+      r.student?.name || "",
+      r.student?.studentId || "",
+      r.student?.department || "",
+      r.percentage,
+      r.passed ? "PASSED" : "FAILED",
+    ]);
+    const headers = ["#", "Full Name", "Student ID", "Department", "Result (%)", "Pass/Fail"];
+
+    const esc = (v) => String(v ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const col = (n) => { let s=''; while(n>=0){s=String.fromCharCode(65+(n%26))+s;n=Math.floor(n/26)-1;} return s; };
+    const cellXml = (r, c, v) => {
+      const addr = `${col(c)}${r}`;
+      if (typeof v === 'number') return `<c r="${addr}" t="n"><v>${v}</v></c>`;
+      return `<c r="${addr}" t="inlineStr"><is><t>${esc(v)}</t></is></c>`;
+    };
+
+    const headerRow = `<row r="1">${headers.map((h,c)=>cellXml(1,c,h)).join('')}</row>`;
+    const dataRows = rows.map((row,ri)=>`<row r="${ri+2}">${row.map((v,c)=>cellXml(ri+2,c,v)).join('')}</row>`).join('');
+
+    const sheetXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>${headerRow}${dataRows}</sheetData>
+</worksheet>`;
+
+    const workbookXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+  xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Results" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`;
+
+    const workbookRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+</Relationships>`;
+
+    const rels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+
+    const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+</Types>`;
+
+    // Tiny ZIP writer (STORE, no compression)
+    const enc = new TextEncoder();
+    const files = [
+      { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
+      { name: '_rels/.rels', data: enc.encode(rels) },
+      { name: 'xl/workbook.xml', data: enc.encode(workbookXml) },
+      { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(workbookRels) },
+      { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheetXml) },
     ];
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Results");
-    XLSX.writeFile(wb, `ExitExam_Results_${Date.now()}.xlsx`);
+
+    const crc32 = (d) => { let c=0xFFFFFFFF; for(let i=0;i<d.length;i++){c^=d[i];for(let j=0;j<8;j++)c=(c>>>1)^(c&1?0xEDB88320:0);} return (c^0xFFFFFFFF)>>>0; };
+    const u32le = (v) => { const b=new Uint8Array(4); new DataView(b.buffer).setUint32(0,v,true); return b; };
+    const u16le = (v) => { const b=new Uint8Array(2); new DataView(b.buffer).setUint16(0,v,true); return b; };
+
+    const parts = []; const cds = []; let off = 0;
+    for (const f of files) {
+      const name = enc.encode(f.name);
+      const crc = crc32(f.data);
+      const local = new Uint8Array(30 + name.length + f.data.length);
+      local.set([0x50,0x4B,0x03,0x04],0); local.set(u16le(20),4); local.set(u16le(0),6);
+      local.set(u16le(0),8); local.set(u16le(0),10); local.set(u16le(0),12);
+      local.set(u32le(crc),14); local.set(u32le(f.data.length),18); local.set(u32le(f.data.length),22);
+      local.set(u16le(name.length),26); local.set(u16le(0),28);
+      local.set(name,30); local.set(f.data,30+name.length);
+      parts.push(local);
+      const cd = new Uint8Array(46+name.length);
+      cd.set([0x50,0x4B,0x01,0x02],0); cd.set(u16le(20),4); cd.set(u16le(20),6);
+      cd.set(u16le(0),8); cd.set(u16le(0),10); cd.set(u16le(0),12); cd.set(u16le(0),14);
+      cd.set(u32le(crc),16); cd.set(u32le(f.data.length),20); cd.set(u32le(f.data.length),24);
+      cd.set(u16le(name.length),28); cd.set(u16le(0),30); cd.set(u16le(0),32);
+      cd.set(u16le(0),34); cd.set(u16le(0),36); cd.set(u32le(0),38); cd.set(u32le(off),42);
+      cd.set(name,46); cds.push(cd); off+=local.length;
+    }
+    const cdSize = cds.reduce((s,c)=>s+c.length,0);
+    const eocd = new Uint8Array(22);
+    eocd.set([0x50,0x4B,0x05,0x06],0); eocd.set(u16le(0),4); eocd.set(u16le(0),6);
+    eocd.set(u16le(files.length),8); eocd.set(u16le(files.length),10);
+    eocd.set(u32le(cdSize),12); eocd.set(u32le(off),16); eocd.set(u16le(0),20);
+
+    const blob = new Blob([...parts,...cds,eocd], { type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download=`ExitExam_Results_${Date.now()}.xlsx`;
+    a.click(); URL.revokeObjectURL(url);
   };
 
   const exportPDF = () => {
